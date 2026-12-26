@@ -11,7 +11,7 @@ static uint32_t word(const uint8_t *b, bool le) {
 int pcap_summary(const char *path) {
   FILE *f = regular(path);
   if (!f) {
-    fputs("PCAP ilegível\n", stderr);
+    fputs("Cannot read PCAP\n", stderr);
     return 1;
   }
   uint8_t buf[8192];
@@ -64,13 +64,13 @@ int pcap_summary(const char *path) {
     }
   }
   fclose(f);
-  printf("Quadros: %llu | bytes capturados: %llu\nIPv4: %llu | IPv6: %llu | "
-         "ARP: %llu | outros/curtos: %llu\n",
+  printf("Frames: %llu | captured bytes: %llu\nIPv4: %llu | IPv6: %llu | "
+         "ARP: %llu | other/short: %llu\n",
          frames, bytes, ipv4, ipv6, arp, other);
   return 0;
 invalid:
   fclose(f);
-  fputs("Captura truncada ou incompatível. Use PCAP clássico 2.4 Ethernet.\n",
+  fputs("Truncated or unsupported file. Use classic Ethernet PCAP 2.4.\n",
         stderr);
   return 1;
 }

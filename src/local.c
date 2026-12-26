@@ -57,8 +57,7 @@ int tasks(const char *filter, size_t rows) {
     top[i] = p;
   }
   closedir(dir);
-  puts(
-      "\nPROCESSOS · até 10 por memória residente\n     PID    RSS MiB   Nome");
+  puts("\nPROCESSES · top resident memory\n     PID    RSS MiB   Name");
   for (size_t i = 0; i < n && i < rows; i++) {
     printf("%8d %10.1f   ", top[i].pid, top[i].rss / 1024.);
     safe(top[i].name);
@@ -73,10 +72,9 @@ int security(void) {
                          "/proc/sys/kernel/yama/ptrace_scope",
                          "/proc/sys/fs/protected_symlinks",
                          "/proc/sys/fs/protected_hardlinks"};
-  const char *names[] = {
-      "SELinux (1 enforcing)",    "AppArmor (Y ativo)",
-      "ASLR (2 completo)",        "Yama (0 a 3)",
-      "Proteção de symlinks (1)", "Proteção de hardlinks (1)"};
+  const char *names[] = {"SELinux (1 enforcing)",  "AppArmor (Y enabled)",
+                         "ASLR (2 full)",          "Yama (0 to 3)",
+                         "Protected symlinks (1)", "Protected hardlinks (1)"};
   for (size_t i = 0; i < sizeof paths / sizeof *paths; i++) {
     FILE *f = fopen(paths[i], "r");
     char line[32];
@@ -86,11 +84,11 @@ int security(void) {
       safe(line);
       puts("");
     } else
-      puts("indisponível");
+      puts("unavailable");
     if (f)
       fclose(f);
   }
-  puts("Escopo local. Ausência de leitura não indica proteção desativada.");
+  puts("An unavailable setting may be hidden by the environment.");
   return 0;
 }
 
@@ -111,7 +109,7 @@ FILE *regular(const char *path) {
 int logs(const char *path) {
   FILE *f = regular(path);
   if (!f) {
-    fputs("Não foi possível ler o arquivo regular\n", stderr);
+    fputs("Cannot read regular file\n", stderr);
     return 1;
   }
   char *line = NULL;
@@ -129,8 +127,8 @@ int logs(const char *path) {
   int error = ferror(f);
   free(line);
   fclose(f);
-  printf("Linhas com falhas: %llu | aceites: %llu | bloqueios: %llu\n", failed,
-         ok, ban);
+  printf("Failure lines: %llu | accepted: %llu | bans: %llu\n", failed, ok,
+         ban);
   return error ? 1 : 0;
 }
 static const char *needle;
@@ -184,10 +182,10 @@ int search(const char *term, const char *dir, bool names) {
   needle = term;
   filenames = names;
   if (nftw(dir, visit, 16, FTW_PHYS | FTW_MOUNT)) {
-    perror("busca");
+    perror("search");
     return 1;
   }
   if (skipped)
-    fprintf(stderr, "Entradas ou linhas ignoradas: %d\n", skipped);
+    fprintf(stderr, "Skipped entries or lines: %d\n", skipped);
   return skipped ? 1 : 0;
 }

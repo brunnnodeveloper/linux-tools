@@ -1,119 +1,112 @@
 # linux-tools
 
-**Um laboratório do kernel Linux no terminal.** Com o comando `lt`, você mede a atividade do sistema, compara contadores de rede, lê capturas offline e investiga eventos de autenticação. Cada exercício liga uma observação a uma interface do kernel.
+[![Linux terminal showing CPU utilization, estimated memory use, load, paging, network rates and free disk space](docs/media/preview.png)](https://brunnnodeveloper.github.io/linux-tools/)
 
-O programa roda em espaço de usuário. Consulte os dados que sua conta já pode ler. Nenhum módulo precisa ser carregado e os comandos de diagnóstico não alteram políticas do sistema.
+**A Linux systems lab in one command-line tool.** Read kernel counters, measure how they change, and check your interpretation against small, reproducible examples. The program runs in user space without root privileges or a kernel module.
 
-## Primeira execução
+[**Explore the interactive lab**](https://brunnnodeveloper.github.io/linux-tools/) · [**Watch the 2× tour**](https://brunnnodeveloper.github.io/linux-tools/#tour) · [**Command reference**](#command-reference)
 
-Use Linux com procfs, GCC, GNU Make e Rust estável recente (rustc 1.70+). Python 3 é usado nos testes. O tmux é opcional. Em Debian 13, os pacotes são `build-essential rustc python3 tmux`.
+## Build and run
+
+Use Linux with procfs, GCC, GNU Make and Rust 1.70 or later. Python 3 runs the capture generator used by the tests. Install tmux if you want a split terminal. On Debian 13 the packages are `build-essential rustc python3 tmux`. No Cargo packages are required.
 
 ```sh
 git clone https://github.com/brunnnodeveloper/linux-tools.git
 cd linux-tools
 make
 make test
-./lt sistema
-./lt painel 0 1000
+./lt system
+./lt dashboard 0 1000
 ```
 
-No painel contínuo, digite uma letra e pressione **Enter**. Use **r** para rede, **p** para painel, **s** para abrir ou fechar a visão de segurança e **q** para sair. Em um terminal pequeno, o painel reduz o número de processos exibidos. Use `./lt processos` para consultar a lista separadamente.
+In continuous mode, type a letter and press **Enter**. Use **r** for interface rates, **p** for the full panel, **s** to toggle security settings and **q** to exit. The panel fits the process list to the terminal height. Run `./lt processes` separately on a small display.
 
-### Exemplo de leitura
+## Terminal walkthroughs
 
-```text
-LINUX TOOLS   |   PAINEL
-CPU  2.0% ocupada
-RAM  1689.6 / 18007.9 MiB em uso (estimativa)
-Carga  1 min 0.32   5 min 0.17   15 min 0.35
-VM   pgpgin 0.0 KiB/s   pgpgout 0.0 KiB/s
+Select a GIF to open its interactive chapter. Step through the commands, copy them, and compare the recorded output with your own results. The animations replay selected CLI output with simulated typing. The browser has no access to your machine's kernel counters.
 
-REDE · 0.200 s     RX KiB/s    TX KiB/s    descartes RX/TX no intervalo
-lo                     2.26        2.26    0/0
-eth0                   0.00        0.00    0/0
-```
+### 01 · CPU time and memory
 
-## Comandos
+[![Terminal replay of system information, dashboard sampling and process filtering](docs/media/system.gif)](https://brunnnodeveloper.github.io/linux-tools/#system)
 
-| Experimento | Comando | Fonte |
-|---|---|---|
-| Kernel, arquitetura e chamada de sistema | `./lt sistema` | uname, getpid, statvfs |
-| Coletar cinco amostras a cada 500 ms | `./lt painel 5 500` | /proc/stat, meminfo, loadavg, vmstat |
-| Processos com maior memória residente | `./lt processos` | /proc/PID/status |
-| Filtrar nomes por letras em ordem | `./lt processos bsh` | Nome curto do processo |
-| Tráfego por interface e descartes | `./lt rede 3 1000` | /proc/net/dev |
-| Consultar totais de sockets | `./lt sockets` | /proc/net/sockstat |
-| Classificar quadros Ethernet | `./lt pcap build/demo.pcap` | Arquivo gerado abaixo |
-| Conferir indicadores de proteção | `./lt seguranca` | sysfs e /proc/sys |
-| Contar linhas de autenticação | `./lt logs exemplos/acesso.log` | Registro fictício |
-| Buscar texto literal em arquivos | `./lt buscar MemAvailable src` | Árvore local |
-| Encontrar nomes por subsequência | `./lt achar mtr src` | Rust via ABI C |
-| Abrir painel e shell na mesma sessão | `./lt sessao` | tmux |
-
-Sem parâmetros, painel e rede coletam uma amostra de um segundo. Zero amostras ativa repetição contínua. O intervalo permitido é de 100 a 60000 ms. A saída pode ser redirecionada para um arquivo. Os códigos de saída são 0 para execução concluída, 1 para erro ou busca parcial e 2 para uso inválido.
-
-## Laboratório guiado
-
-### 1. O que o kernel conta como trabalho?
+**Why can load rise while CPU usage stays low?** Linux load includes tasks in uninterruptible sleep. A task waiting on I/O can contribute to load without occupying a CPU.
 
 ```sh
 head -1 /proc/stat
-./lt painel 3 1000
+./lt dashboard 3 1000
 head -1 /proc/stat
 ```
 
-Em [monitor.c](src/monitor.c), a CPU ocupada é calculada pela diferença de user, nice, system, irq, softirq e steal dividida pela diferença total, incluindo idle e iowait. Guest já integra outros campos. Steal representa tempo tomado pelo hipervisor. Se os contadores recuarem, o painel descarta o intervalo.
+[monitor.c](src/monitor.c) adds user, nice, system, IRQ, soft IRQ and steal ticks. It divides the change in this sum by the total change including idle and I/O wait. Guest ticks already contribute to other fields. Steal represents time taken by the hypervisor. The monitor rejects decreasing aggregate counters.
 
-Compare com a carga média. Ela inclui tarefas executáveis e tarefas em espera ininterruptível, portanto pode subir mesmo com CPU livre. A estimativa de RAM usa MemTotal menos MemAvailable. RSS pode incluir páginas compartilhadas. Somar os RSS pode contar páginas duas vezes. Em contêineres, o procfs pode representar o hospedeiro e não os limites do cgroup.
+Memory use is estimated as MemTotal minus MemAvailable. Summing process RSS can count shared pages more than once. A container may expose host totals through procfs even when a cgroup limits its resources.
 
-### 2. Por que a taxa muda entre leituras?
+### 02 · Network rates and Ethernet headers
 
-Compare `./lt rede 5 200` com `./lt rede 1 1000`. Cada taxa usa a diferença de bytes dividida por 1024 e pelos segundos medidos com CLOCK_MONOTONIC. Uma rajada curta fica menos visível em uma janela longa. São consideradas até 128 interfaces. O contador é por interface, sem atribuição de banda a um PID.
+[![Terminal replay showing interface rates, socket counts and an offline Ethernet capture](docs/media/network.gif)](https://brunnnodeveloper.github.io/linux-tools/#network)
 
-### 3. O que cabe em 14 bytes?
+Compare `./lt network 5 200` with `./lt network 1 1000`. The rate is the change in bytes divided by elapsed monotonic seconds and 1,024. A brief burst looks smaller in a longer window. [Change the interval in the rate calculator](https://brunnnodeveloper.github.io/linux-tools/#rates).
 
 ```sh
 python3 exemplos/captura.py > build/demo.pcap
 ./lt pcap build/demo.pcap
-python3 exemplos/captura.py --big > build/invertido.pcap
-./lt pcap build/invertido.pcap
+python3 exemplos/captura.py --big > build/big.pcap
+./lt pcap build/big.pcap
 ```
 
-Os dois arquivos devem produzir três quadros, 42 bytes capturados e um cabeçalho de cada tipo, IPv4, IPv6 e ARP. Os últimos dois bytes do cabeçalho Ethernet identificam o protocolo. A ordem dos bytes do arquivo muda, mas a do EtherType permanece a mesma. Confira [pcap.c](src/pcap.c). A leitura aceita PCAP clássico 2.4 Ethernet e não decodifica PCAPNG, VLAN interna ou conteúdo das mensagens.
+Expect **3 frames and 42 captured bytes** in both files. The [fixture generator](exemplos/captura.py) writes three 14-byte headers, one each for IPv4, IPv6 and ARP. The file byte order changes while the Ethernet type field stays in network byte order. [pcap.c](src/pcap.c) accepts classic Ethernet PCAP 2.4. It skips payloads and does not decode PCAPNG or inner VLAN protocols.
 
-### 4. O que um registro permite concluir?
+### 03 · Security controls, logs and search
+
+[![Terminal replay of kernel protection settings, sample authentication logs and Rust filename matching](docs/media/inspection.gif)](https://brunnnodeveloper.github.io/linux-tools/#inspection)
 
 ```sh
+./lt security
 ./lt logs exemplos/acesso.log
-./lt buscar 'Failed password' exemplos
-./lt seguranca
+./lt grep 'Failed password' exemplos
+./lt find mtr src
 ```
 
-O exemplo produz duas linhas de falha, uma de aceite e uma de bloqueio. A contagem procura expressões literais e não deduplica eventos. O comando não bloqueia endereços. SELinux, AppArmor, ASLR, Yama e proteção de links são leituras pontuais. Um parâmetro indisponível pode indicar restrição do contêiner. O estado global do AppArmor não informa qual perfil protege um processo.
+The [sample log](exemplos/acesso.log) contains two failure lines, one successful login and one ban. The tool counts literal matches without deduplicating events or blocking addresses. An unavailable security control may be hidden by the environment. A global AppArmor flag cannot tell you which profile protects a particular process.
 
-### 5. Como as linguagens se comunicam?
+The search term `mtr` matches **m**oni**t**o**r**.c because the letters occur in order. The [Rust matcher](src/busca.rs) receives NUL-terminated byte strings over the C ABI and ignores ASCII case. Literal content search is case-sensitive. Use trusted text directories. The walker skips symlinks and mount boundaries and reports lines that exceed its 4,096-byte buffer.
+
+## Command reference
+
+| Command | What it reads or starts |
+|---|---|
+| `./lt system` | Kernel release, architecture, PID, online CPUs and root filesystem capacity |
+| `./lt dashboard 5 500` | Five snapshots from procfs and statvfs at 500 ms intervals |
+| `./lt processes [filter]` | Up to ten processes by RSS using /proc/PID/status |
+| `./lt network 3 1000` | RX, TX and drops on up to 128 interfaces from /proc/net/dev |
+| `./lt sockets` | Local socket counters from /proc/net/sockstat |
+| `./lt pcap FILE` | Ethernet frame counts from a regular file |
+| `./lt security` | SELinux, AppArmor, ASLR, Yama and link protections |
+| `./lt logs FILE` | Authentication and ban markers |
+| `./lt grep TEXT DIR` | Recursive literal text search |
+| `./lt find TERM DIR` | Filename subsequence matches |
+| `./lt session` | A tmux session with the dashboard and a shell |
+
+Dashboard and network default to one sample over 1,000 ms. A count of zero repeats until stopped. Valid intervals range from 100 to 60,000 ms. Exit codes are 0 for success, 1 for an error or incomplete search, and 2 for invalid usage. Earlier Portuguese command names remain available.
+
+## Trace a syscall across the language boundary
+
+On x86-64 Linux, [pid.S](src/pid.S) loads the getpid syscall number into RAX and executes the syscall instruction. [main.c](src/main.c) compares the returned PID with libc. Other architectures use libc directly. Inspect the assembly build before testing the portable path.
 
 ```sh
-./lt achar mtr src
-./lt buscar kernel_pid src
 objdump -d --disassemble=kernel_pid ./lt
+make clean
+make test ASM=
 ```
 
-[C](src/main.c) coordena o programa. Em Linux x86-64, [Assembly](src/pid.S) solicita getpid ao kernel e C compara o resultado com a libc. Outras arquiteturas usam getpid da libc. Para testar esse caminho, execute `make clean && make test ASM=`. A rotina [Rust](src/busca.rs) recebe strings terminadas em NUL e compara bytes em sequência, ignorando diferenças entre maiúsculas e minúsculas ASCII. Não requer Cargo nem pacotes externos.
+The lab focuses on observation. It does not capture live traffic, attribute bandwidth to individual processes, scan remote hosts, change firewall rules or manage patches and backups.
 
-Use a busca em pastas de texto confiáveis. A travessia evita links simbólicos e outros sistemas de arquivos. Linhas grandes demais para o buffer de 4096 bytes são ignoradas e sinalizadas. A busca literal diferencia maiúsculas de minúsculas.
+## Further reading
 
-## Referências e escopo
+- [Linux procfs documentation](https://docs.kernel.org/filesystems/proc.html) and [network statistics](https://docs.kernel.org/networking/statistics.html)
+- [Artes do Sul](https://artesdosul.com/tools/22-melhores-ferramentas-terminal-linux/) — terminal dashboards and search
+- [Linux Descomplicado](https://www.linuxdescomplicado.com.br/2015/09/30-ferramentas-que-todo-sysadmin-linux-deve-conhecer.html) — storage, sockets and system logs
+- [Smarter Execution](https://smarterexecution.pt/ferramentas-essenciais-para-administradores-linux/) — terminal sessions and Linux administration
+- [TuxCare](https://tuxcare.com/pt-br/blog/linux-security-tools/) — defensive controls and packet analysis
 
-| Leitura | Aplicação nesta versão |
-|---|---|
-| [Artes do Sul](https://artesdosul.com/tools/22-melhores-ferramentas-terminal-linux/) | Painel inspirado em btop e htop, busca por conteúdo e subsequência inspirada em ripgrep e fzf |
-| [Linux Descomplicado](https://www.linuxdescomplicado.com.br/2015/09/30-ferramentas-que-todo-sysadmin-linux-deve-conhecer.html) | Espaço disponível, memória virtual, sockets e registros |
-| [Smarter Execution](https://smarterexecution.pt/ferramentas-essenciais-para-administradores-linux/) | Sessões tmux, leitura de eventos de autenticação e exercícios de rede |
-| [TuxCare](https://tuxcare.com/pt-br/blog/linux-security-tools/) | Controles de acesso e análise defensiva de capturas |
-
-Os artigos incluem ferramentas especializadas com funções além deste laboratório. Esta versão não realiza varredura de dispositivos, captura ao vivo, rastreamento de rotas, gestão de patches, backup, detecção de malware ou alterações de firewall.
-
-Consulte também a [documentação do procfs](https://docs.kernel.org/filesystems/proc.html) e as [estatísticas de rede do Linux](https://docs.kernel.org/networking/statistics.html).
-
-[Licença MIT](LICENSE)
+[MIT license](LICENSE)

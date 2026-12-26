@@ -32,7 +32,7 @@ static int sample(Sample *s, bool cpu) {
                         &nice, &sys, &idle, &wait, &irq, &soft, &steal);
     fclose(f);
     if (fields != 8) {
-      fputs("Formato de /proc/stat inesperado\n", stderr);
+      fputs("Unexpected /proc/stat format\n", stderr);
       return 1;
     }
     s->busy = user + nice + sys + irq + soft + steal;
@@ -69,7 +69,7 @@ static int sample(Sample *s, bool cpu) {
     if (strlen(name) >= IF_NAMESIZE)
       continue;
     if (s->n == 128) {
-      fputs("Limite de 128 interfaces\n", stderr);
+      fputs("Interface limit reached (128)\n", stderr);
       break;
     }
     Link *l = &s->links[s->n];
@@ -85,7 +85,7 @@ static int sample(Sample *s, bool cpu) {
 static void memory(void) {
   FILE *f = fopen("/proc/meminfo", "r");
   if (!f) {
-    puts("RAM indisponível");
+    puts("RAM unavailable");
     return;
   }
   char line[256];
@@ -94,8 +94,8 @@ static void memory(void) {
     if (sscanf(line, "MemTotal: %llu", &total) == 1)
       continue;
     if (sscanf(line, "MemAvailable: %llu", &avail) == 1 && total >= avail) {
-      printf("RAM  %.1f / %.1f MiB em uso (estimativa)\n",
-             (total - avail) / 1024., total / 1024.);
+      printf("RAM  %.1f / %.1f MiB used (estimate)\n", (total - avail) / 1024.,
+             total / 1024.);
       break;
     }
   }
@@ -104,7 +104,7 @@ static void memory(void) {
   double x, y, z;
   if (f) {
     if (fscanf(f, "%lf %lf %lf", &x, &y, &z) == 3)
-      printf("Carga  1 min %.2f   5 min %.2f   15 min %.2f\n", x, y, z);
+      printf("Load  1 min %.2f   5 min %.2f   15 min %.2f\n", x, y, z);
     fclose(f);
   }
 }
@@ -114,16 +114,16 @@ static void report(const Sample *a, const Sample *b, bool full) {
   if (full) {
     u64 busy = b->busy - a->busy, total = busy + b->idle - a->idle;
     if (b->busy >= a->busy && b->idle >= a->idle && total)
-      printf("CPU  %.1f%% ocupada\n", 100. * busy / total);
+      printf("CPU  %.1f%% busy\n", 100. * busy / total);
     else
-      puts("CPU  sem delta válido");
+      puts("CPU  invalid delta");
     memory();
     if (dt > 0 && a->vm && b->vm && b->in >= a->in && b->out >= a->out)
       printf("VM   pgpgin %.1f KiB/s   pgpgout %.1f KiB/s\n",
              (b->in - a->in) / dt, (b->out - a->out) / dt);
   }
-  printf("\nREDE · %.3f s     RX KiB/s    TX KiB/s    descartes RX/TX no "
-         "intervalo\n",
+  printf("\nNET · %.3f s     RX KiB/s    TX KiB/s    drops RX/TX"
+         "\n",
          dt);
   for (size_t i = 0; i < b->n; i++) {
     const Link *v = &b->links[i];
@@ -133,13 +133,13 @@ static void report(const Sample *a, const Sample *b, bool full) {
     while (j < a->n && strcmp(v->name, a->links[j].name))
       j++;
     if (j == a->n) {
-      puts("nova interface");
+      puts("new interface");
       continue;
     }
     const Link *u = &a->links[j];
     if (dt <= 0 || v->rx < u->rx || v->tx < u->tx || v->drop_rx < u->drop_rx ||
         v->drop_tx < u->drop_tx) {
-      puts("contadores reiniciados");
+      puts("counters reset");
       continue;
     }
     printf("%11.2f %11.2f    %llu/%llu\n", (v->rx - u->rx) / 1024. / dt,
@@ -188,12 +188,12 @@ int monitor(bool full, int count, int ms) {
     if (controls)
       security();
     else {
-      printf("LINUX TOOLS   |   %s\n", full ? "PAINEL" : "INTERFACES");
+      printf("LINUX TOOLS   |   %s\n", full ? "DASHBOARD" : "INTERFACES");
       report(&a, &b, full);
       if (full) {
         struct statvfs fs;
         if (!statvfs("/", &fs))
-          printf("\nDISCO /   %.2f GiB disponíveis\n",
+          printf("\nDISK /   %.2f GiB available\n",
                  fs.f_bavail * (double)fs.f_frsize / 1073741824);
         struct winsize ws;
         int rows = 10;
@@ -204,8 +204,8 @@ int monitor(bool full, int count, int ms) {
       }
     }
     if (interactive)
-      puts(panel ? "[p] painel   [r] rede   [s] segurança   [q] sair   + Enter"
-                 : "[s] segurança   [q] sair   + Enter");
+      puts(panel ? "[p] panel   [r] rates   [s] security   [q] quit   + Enter"
+                 : "[s] security   [q] quit   + Enter");
     fflush(stdout);
     if (count && !--count)
       break;

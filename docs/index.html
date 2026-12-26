@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>linux-tools · Linux kernel lab</title>
+<meta name="description" content="Study CPU accounting, resident memory and interface counters with recorded terminal sessions and a hands-on Linux lab.">
+<link rel="icon" href="icon.svg"><link rel="stylesheet" href="style.css">
+<script defer src="samples.js"></script><script defer src="lab.js"></script>
+</head><body>
+<header><a class="logo" href="#"><b>&gt;_</b> linux-tools</a><nav><a href="#lab">Lab</a><a href="#tour">Tour</a><a href="#build">Build</a><a href="https://github.com/brunnnodeveloper/linux-tools">GitHub ↗</a></nav></header>
+<main>
+<section id="lab">
+<div class="intro"><small>LINUX SYSTEMS LAB &nbsp; / &nbsp; USER SPACE</small>
+<h1>Read the kernel<br>from your <em>shell.</em></h1>
+<p>Follow a CPU percentage back to its counters. Inspect a capture one header at a time. Reproduce each reading on Linux with a single executable.</p>
+<div class="actions"><a class="cta" href="#build">Build locally ↓</a><a href="#tour">▷ &nbsp; Watch the tour</a></div></div>
+<div class="console">
+<div class="top"><b>● &nbsp; Recorded session</b><span id="number"></span></div>
+<div id="tabs"><button>System</button><button>Network</button><button>Inspection</button></div>
+<div class="screen"><code id="cmd"></code><pre id="result"></pre></div>
+<div class="controls"><button id="prev" aria-label="Previous command">←</button><button id="next" aria-label="Next command">Next →</button><button id="copy">Copy command</button></div>
+<p id="note" aria-live="polite"></p></div>
+</section>
+<section id="rates"><div><small>01 &nbsp; / &nbsp; MEASUREMENT</small><h2>What changes when you sample less often?</h2><p>Imagine a single 256 KiB burst inside an otherwise quiet interval. Move the slider to change the window. The same bytes produce a different average rate.</p><a href="https://github.com/brunnnodeveloper/linux-tools/blob/main/src/monitor.c">Read monitor.c ↗</a></div>
+<div class="meter"><small>RX &nbsp; / &nbsp; WORKED EXAMPLE</small><output id="rate" for="window"></output><div class="track"><div id="bar"></div></div><label for="window">Sample interval <strong id="time"></strong></label><input type="range" min="100" max="2000" step="100" value="500" id="window"><code id="math"></code></div></section>
+<section id="tour"><div><small>02 &nbsp; / &nbsp; TERMINAL TOUR</small><h2>Nine commands in 27 seconds.</h2><p>2× playback with English captions. No audio. Jump to a chapter or pause to inspect a reading.</p><div id="chapters"><button>00:00 &nbsp; System</button><button>00:09 &nbsp; Network</button><button>00:18 &nbsp; Inspection</button></div></div>
+<video src="media/tour.mp4" controls playsinline preload="auto" poster="media/preview.png" aria-label="Captioned linux-tools terminal examples"></video></section>
+<section id="build"><div><small>03 &nbsp; / &nbsp; REPRODUCE</small><h2>Run the lab locally.</h2><p>Use Linux with procfs, GCC, GNU Make, Rust 1.70+ and Python 3. The monitor runs without root. The browser shows saved output and cannot inspect your machine.</p><a href="https://github.com/brunnnodeveloper/linux-tools#command-reference">Command reference ↗</a></div>
+<pre class="shell">git clone https://github.com/brunnnodeveloper/linux-tools.git
+cd linux-tools
+make
+make test
+./lt dashboard 0 1000
+
+<span># Generate synthetic Ethernet headers</span>
+python3 exemplos/captura.py &gt; build/demo.pcap
+./lt pcap build/demo.pcap</pre></section>
+</main><footer>linux-tools &nbsp; / &nbsp; MIT license <a href="https://github.com/brunnnodeveloper/linux-tools/tree/main/src">C · Rust · x86-64 assembly ↗</a></footer>
+</body></html>
